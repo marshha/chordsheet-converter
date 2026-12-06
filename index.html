@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChordSheet ⇄ ChordPro — Live Bidirectional Converter</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    :root {
+      --bg-app: #0f172a;
+      --bg-panel: #1e293b;
+      --bg-editor: #0b1120;
+      --border-color: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --accent: #f59e0b;
+      --accent-hover: #d97706;
+    }
+
+    body.light-mode {
+      --bg-app: #f1f5f9;
+      --bg-panel: #ffffff;
+      --bg-editor: #f8fafc;
+      --border-color: #cbd5e1;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --accent: #d97706;
+      --accent-hover: #b45309;
+    }
+
+    body {
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .panel {
+      background-color: var(--bg-panel);
+      border-color: var(--border-color);
+    }
+
+    .editor-area {
+      background-color: var(--bg-editor);
+      color: var(--text-primary);
+      border-color: var(--border-color);
+      font-family: "JetBrains Mono", "Fira Code", "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 13.5px;
+      line-height: 1.55;
+      tab-size: 4;
+      white-space: pre;
+      overflow: auto;
+      resize: none;
+    }
+
+    .editor-area:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2);
+    }
+
+    .chord-preview-chord {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Top Header -->
+  <header class="panel border-b px-4 py-3 sm:px-6">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 font-mono font-bold text-lg">
+          ♪
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-tight">
+            ChordSheet <span class="text-amber-500">⇄</span> ChordPro
+          </h1>
+          <p class="text-xs" style="color: var(--text-secondary);">
+            Instant browser-only converter • Paste or type in either box
+          </p>
+        </div>
+      </div>
+
+      <!-- Toolbar Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Sample Selector -->
+        <div class="flex items-center gap-1.5">
+          <label for="sampleSelect" class="sr-only">Load sample</label>
+          <select id="sampleSelect" class="panel border rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer focus:outline-none focus:border-amber-500">
+            <option value="">Load Sample...</option>
+            <option value="hallelujah">Tight Syllables ("Hallelujah")</option>
+            <option value="folk">Folk / Acoustic Verse &amp; Chorus</option>
+            <option value="jazz">Dense Jazz Chords</option>
+          </select>
+        </div>
+
+        <!-- Transpose Controls -->
+        <div class="panel border rounded-lg flex items-center overflow-hidden text-xs font-medium" title="Transpose all chords">
+          <button id="transposeDownBtn" type="button" class="px-2.5 py-1.5 hover:bg-amber-500/15 transition-colors cursor-pointer" title="Transpose down 1 semitone">−1</button>
+          <span id="transposeBadge" class="px-2 py-1.5 border-x font-mono min-w-[3.2rem] text-center" style="border-color: var(--border-color); color: var(--text-secondary);">0 st</span>
+          <button id="transposeUpBtn" type="button" class="px-2.5 py-1.5 hover:bg-amber-500/15 transition-colors cursor-pointer" title="Transpose up 1 semitone">+1</button>
+        </div>
+
+        <!-- Preview Toggle -->
+        <button id="togglePreviewBtn" type="button" class="panel border rounded-lg px-3 py-1.5 text-xs font-medium hover:border-amber-500 transition-colors cursor-pointer">
+          Show Rendered
+        </button>
+
+        <!-- Theme Toggle -->
+        <button id="themeToggleBtn" type="button" class="panel border rounded-lg px-2.5 py-1.5 text-xs font-medium hover:border-amber-500 transition-colors cursor-pointer" title="Toggle light/dark theme">
+          ☀ Light
+        </button>
+      </div>
+    </div>
+
+    <!-- Options Strip -->
+    <div class="max-w-7xl mx-auto mt-2.5 pt-2.5 border-t flex flex-wrap items-center justify-between gap-3 text-xs" style="border-color: var(--border-color);">
+      <div class="flex flex-wrap items-center gap-4">
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+          <input id="autoExpandToggle" type="checkbox" checked class="accent-amber-500 w-3.5 h-3.5 rounded cursor-pointer" />
+          <span>Auto-expand tight words <span class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400">Hallelujah → Hal - le - lu - jah</span></span>
+        </label>
+
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+          <input id="autoCollapseToggle" type="checkbox" checked class="accent-amber-500 w-3.5 h-3.5 rounded cursor-pointer" />
+          <span>Collapse <span class="font-mono text-[11px]">" - "</span> back to word in ChordPro</span>
+        </label>
+
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+          <span style="color: var(--text-secondary);">Min chord gap:</span>
+          <select id="minGapSelect" class="panel border rounded px-1.5 py-0.5 text-xs font-mono cursor-pointer">
+            <option value="1" selected>1 space</option>
+            <option value="2">2 spaces</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="syncStatus" class="text-[11px] font-mono" style="color: var(--text-secondary);">
+        Ready • Live sync active
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Dual-Editor Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 flex flex-col gap-4">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 flex-1 min-h-[480px]">
+      <!-- Left Pane: Two-Line Chord Sheet -->
+      <section class="panel border rounded-xl flex flex-col overflow-hidden shadow-sm">
+        <div class="px-4 py-2.5 border-b flex items-center justify-between gap-2" style="border-color: var(--border-color);">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+            <h2 class="text-sm font-semibold truncate">Two-Line Chord Sheet</h2>
+            <span id="twoLineStats" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-500/15 hidden sm:inline-block" style="color: var(--text-secondary);">0 lines</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="copyTwoLineBtn" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors cursor-pointer">
+              Copy
+            </button>
+            <button id="downloadTwoLineBtn" type="button" class="panel border px-2.5 py-1 rounded-md text-xs font-medium hover:border-amber-500 transition-colors cursor-pointer" title="Download as .txt">
+              .txt
+            </button>
+            <button id="clearBtn" type="button" class="panel border px-2.5 py-1 rounded-md text-xs font-medium hover:border-rose-500 hover:text-rose-400 transition-colors cursor-pointer">
+              Clear
+            </button>
+          </div>
+        </div>
+        <textarea
+          id="twoLineInput"
+          class="editor-area flex-1 w-full p-4 border-0"
+          spellcheck="false"
+          placeholder="Paste or type a two-line chord sheet here...&#10;&#10;Example:&#10;C        Am       F       G&#10;Hal  -  le  -  lu  -  jah"
+        ></textarea>
+      </section>
+
+      <!-- Right Pane: ChordPro Format -->
+      <section class="panel border rounded-xl flex flex-col overflow-hidden shadow-sm">
+        <div class="px-4 py-2.5 border-b flex items-center justify-between gap-2" style="border-color: var(--border-color);">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+            <h2 class="text-sm font-semibold truncate">ChordPro Format</h2>
+            <span id="chordProStats" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-500/15 hidden sm:inline-block" style="color: var(--text-secondary);">0 lines</span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="copyChordProBtn" type="button" class="px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer">
+              Copy
+            </button>
+            <button id="downloadChordProBtn" type="button" class="panel border px-2.5 py-1 rounded-md text-xs font-medium hover:border-emerald-500 transition-colors cursor-pointer" title="Download as .cho">
+              .cho
+            </button>
+          </div>
+        </div>
+        <textarea
+          id="chordProInput"
+          class="editor-area flex-1 w-full p-4 border-0"
+          spellcheck="false"
+          placeholder="Paste or type ChordPro format here...&#10;&#10;Example:&#10;{title: Sample Song}&#10;[C]Hal[Am]le[F]lu[G]jah"
+        ></textarea>
+      </section>
+    </div>
+
+    <!-- Optional Rendered Sheet Preview -->
+    <section id="previewSection" class="panel border rounded-xl overflow-hidden shadow-sm hidden">
+      <div class="px-4 py-2.5 border-b flex items-center justify-between" style="border-color: var(--border-color);">
+        <h3 class="text-sm font-semibold">Rendered Chord Sheet Preview</h3>
+        <span class="text-xs" style="color: var(--text-secondary);">Monospaced alignment check</span>
+      </div>
+      <div id="renderedPreview" class="p-4 sm:p-6 font-mono text-sm overflow-x-auto leading-relaxed whitespace-pre"></div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 px-4 py-2 rounded-lg bg-slate-900 text-white border border-slate-700 text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+    Copied to clipboard
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // =========================================================================
+      // 1. CHORD RECOGNITION & TRANSPOSITION UTILITIES
+      // =========================================================================
+      const CHORD_TOKEN_REGEX = /^(?:N\.?C\.?|\(?[A-G][#b♯♭]?(?:maj|min|m|M|aug|dim|sus|add|dom)?[0-9]*(?:[#b+\-][0-9]+)*(?:(?:maj|min|m|add|sus|aug|dim)[0-9]*)*(?:\([#b0-9,+-]+\))?(?:\/[A-G][#b♯♭]?)?\)?)$/;
+      const BAR_OR_DECORATION_REGEX = /^(?:\|+|:?\||\|:?|\/+|%|\*|x[0-9]+|\([x×][0-9]+\)|-)$/;
+
+      const SHARP_SCALE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+      const FLAT_SCALE  = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+      const NOTE_TO_INDEX = {
+        "C": 0, "B#": 0,
+        "C#": 1, "Db": 1,
+        "D": 2,
+        "D#": 3, "Eb": 3,
+        "E": 4, "Fb": 4,
+        "F": 5, "E#": 5,
+        "F#": 6, "Gb": 6,
+        "G": 7,
+        "G#": 8, "Ab": 8,
+        "A": 9,
+        "A#": 10, "Bb": 10,
+        "B": 11, "Cb": 11
+      };
+
+      function normalizeAccidental(note) {
+        return note.replace(/♯/g, "#").replace(/♭/g, "b");
+      }
+
+      function transposeNote(note, semitones, preferFlats) {
+        const clean = normalizeAccidental(note);
+        if (!(clean in NOTE_TO_INDEX)) return note;
+        const idx = (NOTE_TO_INDEX[clean] + semitones % 12 + 12) % 12;
+        return preferFlats ? FLAT_SCALE[idx] : SHARP_SCALE[idx];
+      }
+
+      function transposeChord(chord, semitones) {
+        if (!semitones) return chord;
+        if (/^N\.?C\.?$/i.test(chord)) return chord;
+
+        // Preserve outer parentheses if present
+        let prefix = "";
+        let suffix = "";
+        let core = chord;
+        if (core.startsWith("(") && core.endsWith(")")) {
+          prefix = "(";
+          suffix = ")";
+          core = core.slice(1, -1);
+        }
+
+        const preferFlats = core.includes("b") || core.includes("♭");
+        const parts = core.split("/");
+        const rootMatch = parts[0].match(/^([A-G][#b♯♭]?)(.*)$/);
+        if (!rootMatch) return chord;
+
+        const newRoot = transposeNote(rootMatch[1], semitones, preferFlats);
+        let result = newRoot + rootMatch[2];
+
+        if (parts.length === 2) {
+          const bassMatch = parts[1].match(/^([A-G][#b♯♭]?)(.*)$/);
+          if (bassMatch) {
+            result += "/" + transposeNote(bassMatch[1], semitones, preferFlats) + bassMatch[2];
+          } else {
+            result += "/" + parts[1];
+          }
+        }
+
+        return prefix + result + suffix;
+      }
+
+      function isChordLine(line) {
+        const trimmed = line.trim();
+        if (!trimmed) return false;
+
+        // Avoid misclassifying section headers like [Chorus] or Verse 1:
+        if (/^\[.*\]$/.test(trimmed) || /^[A-Za-z0-9\s\-]+:\s*$/.test(trimmed)) {
+          return false;
+        }
+
+        const tokens = trimmed.split(/\s+/);
+        let chordCount = 0;
+        for (const tok of tokens) {
+          if (CHORD_TOKEN_REGEX.test(tok)) {
+            chordCount++;
+          } else if (BAR_OR_DECORATION_REGEX.test(tok)) {
+            // Allowed barline / repeat marker on a chord line
+          } else {
+            return false;
+          }
+        }
+        return chordCount > 0;
+      }
+
+      function extractChordTokens(line) {
+        const tokens = [];
+        const regex = /\S+/g;
+        let match;
+        while ((match = regex.exec(line)) !== null) {
+          tokens.push({
+            text: match[0],
+            col: match.index
+          });
+        }
+        return tokens;
+      }
+
+      function expandTabs(str, tabWidth = 4) {
+        let out = "";
+        for (let i = 0; i < str.length; i++) {
+          if (str[i] === "\t") {
+            const spaces = tabWidth - (out.length % tabWidth);
+            out += " ".repeat(spaces);
+          } else {
+            out += str[i];
+          }
+        }
+        return out;
+      }
+
+      // =========================================================================
+      // 2. TWO-LINE FORMAT -> CHORDPRO CONVERTER
+      // =========================================================================
+      const METADATA_LINE_REGEX = /^(Title|Subtitle|Artist|Key|Capo|Tempo|Time)\s*:\s*(.+)$/i;
+      const SECTION_HEADER_BRACKET_REGEX = /^\[(Intro|Verse(?:\s*\d*)?|Pre-Chorus(?:\s*\d*)?|Chorus(?:\s*\d*)?|Bridge(?:\s*\d*)?|Outro|Solo|Interlude|Instrumental|Tag|Refrain|Coda|Ending|Turnaround)\s*\]$/i;
+      const SECTION_HEADER_COLON_REGEX = /^(Intro|Verse(?:\s*\d*)?|Pre-Chorus(?:\s*\d*)?|Chorus(?:\s*\d*)?|Bridge(?:\s*\d*)?|Outro|Solo|Interlude|Instrumental|Tag|Refrain|Coda|Ending|Turnaround)\s*:$/i;
+
+      function collapseExpandedHyphens(chordProLine) {
+        // Collapses patterns like "Hal  -  le  -  lu  -  jah" or "Hal - [Am]le" -> "Hal[Am]le"
+        // Specifically targets hyphens surrounded by at least one space on each side,
+        // which are the hallmark of syllable expansion on chord sheets.
+        let result = chordProLine;
+
+        // Case 1: spaces + "-" + spaces + optional [Chord] -> [Chord]
+        result = result.replace(/([^\s\[\]])\s+-\s+(\[[^\]]+\])?([^\s\[\]])/g, (m, left, chord, right) => {
+          return left + (chord || "") + right;
+        });
+
+        // Repeat once in case of overlapping matches like "a - b - c"
+        result = result.replace(/([^\s\[\]])\s+-\s+(\[[^\]]+\])?([^\s\[\]])/g, (m, left, chord, right) => {
+          return left + (chord || "") + right;
+        });
+
+        // Case 2: "[C]Hal  -  [Am]le" where chord sits right after " - "
+        result = result.replace(/([^\s\[\]])\s+-\s+\[([^\]]+)\]/g, "$1[$2]");
+
+        return result;
+      }
+
+      function mergeChordAndLyricLine(chordLine, lyricLine, collapseHyphens) {
+        const chords = extractChordTokens(chordLine);
+        if (chords.length === 0) return lyricLine;
+
+        const expandedLyric = expandTabs(lyricLine);
+        let result = "";
+        let cursor = 0;
+
+        for (let i = 0; i < chords.length; i++) {
+          const { text, col } = chords[i];
+          const isChord = CHORD_TOKEN_REGEX.test(text);
+          const formattedToken = isChord ? `[${text}]` : text;
+
+          if (col <= expandedLyric.length) {
+            if (col > cursor) {
+              result += expandedLyric.slice(cursor, col);
+              cursor = col;
+            }
+            result += formattedToken;
+          } else {
+            // Chord sits past the end of the lyric line
+            if (cursor < expandedLyric.length) {
+              result += expandedLyric.slice(cursor);
+              cursor = expandedLyric.length;
+            }
+            // Add spacing if needed so trailing chords remain separated
+            if (result.length > 0 && !result.endsWith(" ")) {
+              result += " ";
+            } else if (i > 0 && chords[i - 1].col >= expandedLyric.length) {
+              result += " ";
+            }
+            result += formattedToken;
+          }
+        }
+
+        if (cursor < expandedLyric.length) {
+          result += expandedLyric.slice(cursor);
+        }
+
+        // Trim trailing whitespace on the merged line
+        result = result.replace(/\s+$/, "");
+
+        if (collapseHyphens) {
+          result = collapseExpandedHyphens(result);
+        }
+
+        return result;
+      }
+
+      function twoLineToChordPro(text, options) {
+        const lines = text.replace(/\r\n/g, "\n").split("\n");
+        const out = [];
+        let i = 0;
+
+        while (i < lines.length) {
+          const rawLine = expandTabs(lines[i]);
+          const trimmed = rawLine.trim();
+
+          // Empty line
+          if (!trimmed) {
+            out.push("");
+            i++;
+            continue;
+          }
+
+          // Metadata line (e.g. Title: Hallelujah)
+          const metaMatch = trimmed.match(METADATA_LINE_REGEX);
+          if (metaMatch && i < 10) {
+            const key = metaMatch[1].toLowerCase();
+            const val = metaMatch[2].trim();
+            out.push(`{${key}: ${val}}`);
+            i++;
+            continue;
+          }
+
+          // Section headers
+          const bracketSec = trimmed.match(SECTION_HEADER_BRACKET_REGEX);
+          if (bracketSec) {
+            out.push(`{comment: ${bracketSec[1].trim()}}`);
+            i++;
+            continue;
+          }
+          const colonSec = trimmed.match(SECTION_HEADER_COLON_REGEX);
+          if (colonSec) {
+            out.push(`{comment: ${colonSec[1].trim()}}`);
+            i++;
+            continue;
+          }
+
+          // Chord line
+          if (isChordLine(rawLine)) {
+            const nextRaw = i + 1 < lines.length ? expandTabs(lines[i + 1]) : null;
+            const nextTrimmed = nextRaw !== null ? nextRaw.trim() : "";
+
+            // Pair with next line if next line is a lyric line (not empty, not a chord line, not a section header)
+            if (
+              nextRaw !== null &&
+              nextTrimmed !== "" &&
+              !isChordLine(nextRaw) &&
+              !SECTION_HEADER_BRACKET_REGEX.test(nextTrimmed) &&
+              !SECTION_HEADER_COLON_REGEX.test(nextTrimmed)
+            ) {
+              out.push(mergeChordAndLyricLine(rawLine, nextRaw, options.collapseHyphens));
+              i += 2;
+              continue;
+            } else {
+              // Standalone chord line (e.g., Intro: | C | G | Am | F |)
+              const tokens = extractChordTokens(rawLine);
+              const standalone = tokens
+                .map((t) => (CHORD_TOKEN_REGEX.test(t.text) ? `[${t.text}]` : t.text))
+                .join(" ");
+              out.push(standalone);
+              i++;
+              continue;
+            }
+          }
+
+          // Regular lyric line without chords above it
+          out.push(rawLine);
+          i++;
+        }
+
+        return out.join("\n");
+      }
+
+      // =========================================================================
+      // 3. CHORDPRO -> TWO-LINE FORMAT CONVERTER (WITH SMART WORD EXPANSION)
+      // =========================================================================
+      function parseChordProLine(line) {
+        const segments = [];
+        const regex = /\[([^\]]+)\]/g;
+        let lastIndex = 0;
+        let match;
+
+        while ((match = regex.exec(line)) !== null) {
+          if (match.index > lastIndex || segments.length === 0) {
+            if (segments.length === 0 && match.index > 0) {
+              segments.push({ chord: null, text: line.slice(0, match.index) });
+            } else if (segments.length > 0) {
+              segments[segments.length - 1].text += line.slice(lastIndex, match.index);
+            }
+          }
+          segments.push({ chord: match[1].trim(), text: "" });
+          lastIndex = regex.lastIndex;
+        }
+
+        if (lastIndex < line.length) {
+          if (segments.length === 0) {
+            segments.push({ chord: null, text: line.slice(lastIndex) });
+          } else {
+            segments[segments.length - 1].text += line.slice(lastIndex);
+          }
+        }
+
+        return segments;
+      }
+
+      function isMidWordSplit(leftText, rightText) {
+        // Returns true if leftText ends with a word character (letter/apostrophe)
+        // AND rightText starts with a word character (no space between them).
+        if (!leftText || !rightText) return false;
+        const lastChar = leftText[leftText.length - 1];
+        const firstChar = rightText[0];
+        return /[A-Za-zÀ-ÖØ-öø-ÿ0-9'’]/.test(lastChar) && /[A-Za-zÀ-ÖØ-öø-ÿ0-9'’]/.test(firstChar);
+      }
+
+      function buildTwoLinePair(segments, options) {
+        const minGap = options.minGap || 1;
+        const autoExpand = options.autoExpand;
+
+        // Assign a wordGroupId to each segment index so that if ANY mid-word split
+        // within a word collides, all mid-word splits in that word expand uniformly
+        // (e.g. "Hallelujah" -> "Hal - le - lu - jah").
+        const wordGroupOfSeg = new Array(segments.length).fill(-1);
+        let currentGroup = 0;
+        for (let i = 0; i < segments.length; i++) {
+          const text = segments[i].text || "";
+          if (i > 0 && isMidWordSplit(segments[i - 1].text || "", text)) {
+            wordGroupOfSeg[i] = wordGroupOfSeg[i - 1];
+          } else {
+            currentGroup++;
+            wordGroupOfSeg[i] = currentGroup;
+          }
+          // If this segment itself contains whitespace, the end of this segment starts a new word
+          if (/\s/.test(text) && !/^[^\s]+$/.test(text)) {
+            // Note: next segment will check isMidWordSplit against text's last char;
+            // if text ends with non-space, next segment joins a new group started after the space.
+            // To be exact, assign splitGroup[i] based on whether boundary i-1 -> i is mid-word.
+          }
+        }
+
+        // Exact boundary grouping: boundary i (between end of segments[i-1] and start of segments[i])
+        // is mid-word if segments[i-1].text ends with word char and segments[i].text starts with word char.
+        // Two boundaries belong to the same word if there is no whitespace between them.
+        const boundaryWordId = new Array(segments.length).fill(-1);
+        let wordId = 0;
+        for (let i = 1; i < segments.length; i++) {
+          const prevText = segments[i - 1].text || "";
+          const currText = segments[i].text || "";
+          if (isMidWordSplit(prevText, currText)) {
+            // Same word as previous boundary if prevText had no whitespace
+            if (i > 1 && !/\s/.test(prevText) && boundaryWordId[i - 1] !== -1) {
+              boundaryWordId[i] = boundaryWordId[i - 1];
+            } else {
+              wordId++;
+              boundaryWordId[i] = wordId;
+            }
+          }
+        }
+
+        // Pass 1: dry-run to detect which wordIds have at least one tight/colliding split
+        const tightWordIds = new Set();
+        if (autoExpand) {
+          let simChordLen = 0;
+          let simLyricLen = 0;
+          for (let i = 0; i < segments.length; i++) {
+            const seg = segments[i];
+            const text = seg.text || "";
+            if (seg.chord) {
+              const minCol = simChordLen > 0 ? simChordLen + minGap : 0;
+              if (simLyricLen < minCol && boundaryWordId[i] !== -1) {
+                tightWordIds.add(boundaryWordId[i]);
+              }
+              const targetCol = Math.max(simLyricLen, minCol);
+              simLyricLen = targetCol;
+              simChordLen = targetCol + seg.chord.length;
+            }
+            simLyricLen += text.length;
+          }
+        }
+
+        // Pass 2: build aligned chordLine and lyricLine
+        let chordLine = "";
+        let lyricLine = "";
+
+        for (let i = 0; i < segments.length; i++) {
+          const seg = segments[i];
+          const text = seg.text || "";
+
+          if (seg.chord) {
+            let targetCol = lyricLine.length;
+            const minCol = chordLine.length > 0 ? chordLine.length + minGap : 0;
+            const deficit = Math.max(0, minCol - targetCol);
+            const midWord = autoExpand && isMidWordSplit(lyricLine, text);
+            const forceHyphen = midWord && tightWordIds.has(boundaryWordId[i]);
+
+            if (deficit > 0 || forceHyphen) {
+              if (midWord) {
+                const totalPad = Math.max(3, deficit);
+                if (totalPad === 3) {
+                  lyricLine += " - ";
+                } else {
+                  const leftSpaces = Math.floor((totalPad - 1) / 2);
+                  const rightSpaces = totalPad - 1 - leftSpaces;
+                  lyricLine += " ".repeat(leftSpaces) + "-" + " ".repeat(rightSpaces);
+                }
+              } else {
+                lyricLine += " ".repeat(deficit);
+              }
+              targetCol = lyricLine.length;
+            }
+
+            if (chordLine.length < targetCol) {
+              chordLine += " ".repeat(targetCol - chordLine.length);
+            }
+            chordLine += seg.chord;
+          }
+
+          lyricLine += text;
+        }
+
+        chordLine = chordLine.replace(/\s+$/, "");
+        lyricLine = lyricLine.replace(/\s+$/, "");
+
+        return { chordLine, lyricLine };
+      }
+
+      function chordProToTwoLine(text, options) {
+        const lines = text.replace(/\r\n/g, "\n").split("\n");
+        const out = [];
+
+        for (let i = 0; i < lines.length; i++) {
+          const raw = lines[i];
+          const trimmed = raw.trim();
+
+          if (!trimmed) {
+            out.push("");
+            continue;
+          }
+
+          // Comments starting with #
+          if (trimmed.startsWith("#")) {
+            out.push(trimmed);
+            continue;
+          }
+
+          // ChordPro Directives: {key: value} or {key}
+          const dirMatch = trimmed.match(/^\{([a-zA-Z_]+)(?::\s*(.*))?\}$/);
+          if (dirMatch) {
+            const key = dirMatch[1].toLowerCase();
+            const val = (dirMatch[2] || "").trim();
+
+            if (key === "title" || key === "t") {
+              out.push(`Title: ${val}`);
+            } else if (key === "subtitle" || key === "st") {
+              out.push(`Subtitle: ${val}`);
+            } else if (key === "artist" || key === "a") {
+              out.push(`Artist: ${val}`);
+            } else if (key === "key" || key === "k") {
+              out.push(`Key: ${val}`);
+            } else if (key === "capo") {
+              out.push(`Capo: ${val}`);
+            } else if (key === "tempo") {
+              out.push(`Tempo: ${val}`);
+            } else if (key === "time") {
+              out.push(`Time: ${val}`);
+            } else if (key === "comment" || key === "c" || key === "comment_italic" || key === "ci" || key === "comment_box" || key === "cb") {
+              out.push(`[${val}]`);
+            } else if (key === "soc" || key === "start_of_chorus") {
+              out.push(val ? `[${val}]` : "[Chorus]");
+            } else if (key === "sov" || key === "start_of_verse") {
+              out.push(val ? `[${val}]` : "[Verse]");
+            } else if (key === "sob" || key === "start_of_bridge") {
+              out.push(val ? `[${val}]` : "[Bridge]");
+            } else if (key === "eoc" || key === "end_of_chorus" || key === "eov" || key === "end_of_verse" || key === "eob" || key === "end_of_bridge") {
+              // Omit closing block tags in two-line output
+            } else {
+              out.push(val ? `${key}: ${val}` : `[${key}]`);
+            }
+            continue;
+          }
+
+          // Check if line has [Chords]
+          if (/\[[^\]]+\]/.test(raw)) {
+            const segments = parseChordProLine(raw);
+            const { chordLine, lyricLine } = buildTwoLinePair(segments, options);
+            if (chordLine) out.push(chordLine);
+            if (lyricLine) out.push(lyricLine);
+          } else {
+            out.push(raw);
+          }
+        }
+
+        return out.join("\n");
+      }
+
+      function transposeChordProText(text, semitones) {
+        if (!semitones) return text;
+        return text.replace(/\[([^\]]+)\]/g, (match, chord) => {
+          const trimmed = chord.trim();
+          if (CHORD_TOKEN_REGEX.test(trimmed)) {
+            return `[${transposeChord(trimmed, semitones)}]`;
+          }
+          return match;
+        });
+      }
+
+      // =========================================================================
+      // 4. SAMPLES
+      // =========================================================================
+      const SAMPLES = {
+        hallelujah: `{title: Hallelujah (Tight Spacing Demo)}
+{artist: Leonard Cohen}
+{key: C}
+
+{comment: Verse 1}
+Now I've [C]heard there was a [Am]secret chord
+That [C]David played, and it [Am]pleased the Lord
+But [F]you don't really [G]care for music, [C]do ya? [G]
+It [C]goes like this, the [F]fourth, the [G]fifth
+The [Am]minor fall, the [F]major lift
+The [G]baffled king com[E7]posing [Am]Hallelujah
+
+{comment: Chorus}
+[F]Hal[Am]le[F]lu[C]jah, [F]Hal[G]le[C]lu[G]jah
+[F]Hal[Am]le[F]lu[C]jah, [F]Hal[G]le[C]lu[G]jah
+[C]Hal[Cmaj7]le[Am7]lu[Fmaj7]jah, [G7]Hal[E7]le[Am]lu[F]jah`,
+
+        folk: `{title: Wagon Wheel (Excerpt)}
+{key: A}
+{capo: 2}
+
+{comment: Verse 1}
+[G]Headed down south to the [D]land of the pines
+I'm [Em]thumbin' my way into [C]North Caroline
+[G]Starin' up the road and [D]pray to God I see [C]headlights
+I [G]made it down the coast in [D]seventeen hours
+[Em]Pickin' me a bouquet of [C]dogwood flowers
+And I'm a-[G]hopin' for Raleigh, I can [D]see my baby to[C]night
+
+{comment: Chorus}
+So [G]rock me mama like a [D]wagon wheel
+[Em]Rock me mama any [C]way you feel
+[G]Hey, [D]mama rock [C]me`,
+
+        jazz: `{title: Autumn Leaves (Tight Jazz Voicings)}
+{key: Gm}
+
+{comment: A Section}
+The [Cm7]fall[F7]ing [Bbmaj7]leaves [Ebmaj7]drift by the [Am7b5]win[D7]dow
+The [Gm7]au[G7]tumn [Cm7]leaves of [F7]red and [Bbmaj7]gold
+I [Am7b5]see your [D7]lips, the [Gm7]sum[C7]mer [Fm7]kiss[Bb7]es
+The [Ebmaj7]sun[Am7b5]burned [D7]hands I [Gm6]used to hold`
+      };
+
+      // =========================================================================
+      // 5. DOM REFERENCES & LIVE STATE
+      // =========================================================================
+      const twoLineInput = document.getElementById("twoLineInput");
+      const chordProInput = document.getElementById("chordProInput");
+      const autoExpandToggle = document.getElementById("autoExpandToggle");
+      const autoCollapseToggle = document.getElementById("autoCollapseToggle");
+      const minGapSelect = document.getElementById("minGapSelect");
+      const sampleSelect = document.getElementById("sampleSelect");
+      const transposeDownBtn = document.getElementById("transposeDownBtn");
+      const transposeUpBtn = document.getElementById("transposeUpBtn");
+      const transposeBadge = document.getElementById("transposeBadge");
+      const togglePreviewBtn = document.getElementById("togglePreviewBtn");
+      const previewSection = document.getElementById("previewSection");
+      const renderedPreview = document.getElementById("renderedPreview");
+      const themeToggleBtn = document.getElementById("themeToggleBtn");
+      const copyTwoLineBtn = document.getElementById("copyTwoLineBtn");
+      const copyChordProBtn = document.getElementById("copyChordProBtn");
+      const downloadTwoLineBtn = document.getElementById("downloadTwoLineBtn");
+      const downloadChordProBtn = document.getElementById("downloadChordProBtn");
+      const clearBtn = document.getElementById("clearBtn");
+      const twoLineStats = document.getElementById("twoLineStats");
+      const chordProStats = document.getElementById("chordProStats");
+      const syncStatus = document.getElementById("syncStatus");
+      const toast = document.getElementById("toast");
+
+      let lastEditedSource = "chordpro"; // "twoline" | "chordpro"
+      let transposeOffset = 0;
+      let toastTimer = null;
+
+      function getOptions() {
+        return {
+          autoExpand: autoExpandToggle.checked,
+          collapseHyphens: autoCollapseToggle.checked,
+          minGap: parseInt(minGapSelect.value, 10) || 1
+        };
+      }
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.remove("opacity-0");
+        toast.classList.add("opacity-100");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove("opacity-100");
+          toast.classList.add("opacity-0");
+        }, 1800);
+      }
+
+      function updateStats() {
+        const tlLines = twoLineInput.value ? twoLineInput.value.split("\n").length : 0;
+        const cpLines = chordProInput.value ? chordProInput.value.split("\n").length : 0;
+        twoLineStats.textContent = `${tlLines} ${tlLines === 1 ? "line" : "lines"}`;
+        chordProStats.textContent = `${cpLines} ${cpLines === 1 ? "line" : "lines"}`;
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      function updatePreview() {
+        if (previewSection.classList.contains("hidden")) return;
+        const lines = twoLineInput.value.split("\n");
+        const html = lines
+          .map((line) => {
+            if (isChordLine(line)) {
+              return `<span class="chord-preview-chord">${escapeHtml(line)}</span>`;
+            }
+            return escapeHtml(line);
+          })
+          .join("\n");
+        renderedPreview.innerHTML = html || '<span style="color: var(--text-secondary);">Nothing to preview yet.</span>';
+      }
+
+      function syncFromTwoLine() {
+        lastEditedSource = "twoline";
+        const converted = twoLineToChordPro(twoLineInput.value, getOptions());
+        chordProInput.value = converted;
+        syncStatus.textContent = "Synced: Two-Line → ChordPro";
+        updateStats();
+        updatePreview();
+      }
+
+      function syncFromChordPro() {
+        lastEditedSource = "chordpro";
+        const converted = chordProToTwoLine(chordProInput.value, getOptions());
+        twoLineInput.value = converted;
+        syncStatus.textContent = "Synced: ChordPro → Two-Line";
+        updateStats();
+        updatePreview();
+      }
+
+      function reRunActiveConversion() {
+        if (lastEditedSource === "twoline") {
+          syncFromTwoLine();
+        } else {
+          syncFromChordPro();
+        }
+      }
+
+      function applyTranspose(delta) {
+        transposeOffset += delta;
+        const sign = transposeOffset > 0 ? "+" : "";
+        transposeBadge.textContent = `${sign}${transposeOffset} st`;
+
+        // Transpose ChordPro as canonical representation, then re-render Two-Line
+        if (lastEditedSource === "twoline") {
+          chordProInput.value = twoLineToChordPro(twoLineInput.value, getOptions());
+        }
+        chordProInput.value = transposeChordProText(chordProInput.value, delta);
+        twoLineInput.value = chordProToTwoLine(chordProInput.value, getOptions());
+        lastEditedSource = "chordpro";
+        syncStatus.textContent = `Transposed ${delta > 0 ? "+1" : "-1"} semitone`;
+        updateStats();
+        updatePreview();
+      }
+
+      async function copyText(text, label) {
+        if (!text) {
+          showToast(`Nothing to copy from ${label}`);
+          return;
+        }
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            throw new Error("Clipboard API unavailable");
+          }
+          showToast(`Copied ${label} to clipboard`);
+        } catch (_err) {
+          const temp = document.createElement("textarea");
+          temp.value = text;
+          temp.style.position = "fixed";
+          temp.style.opacity = "0";
+          document.body.appendChild(temp);
+          temp.select();
+          try {
+            document.execCommand("copy");
+            showToast(`Copied ${label} to clipboard`);
+          } catch (_e) {
+            showToast("Copy failed — select text manually");
+          }
+          document.body.removeChild(temp);
+        }
+      }
+
+      function downloadText(content, filename) {
+        const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`Downloaded ${filename}`);
+      }
+
+      // =========================================================================
+      // 6. EVENT LISTENERS
+      // =========================================================================
+      twoLineInput.addEventListener("input", syncFromTwoLine);
+      chordProInput.addEventListener("input", syncFromChordPro);
+
+      autoExpandToggle.addEventListener("change", reRunActiveConversion);
+      autoCollapseToggle.addEventListener("change", reRunActiveConversion);
+      minGapSelect.addEventListener("change", reRunActiveConversion);
+
+      sampleSelect.addEventListener("change", () => {
+        const key = sampleSelect.value;
+        if (!key || !SAMPLES[key]) return;
+        transposeOffset = 0;
+        transposeBadge.textContent = "0 st";
+        chordProInput.value = SAMPLES[key];
+        syncFromChordPro();
+        sampleSelect.value = "";
+      });
+
+      transposeDownBtn.addEventListener("click", () => applyTranspose(-1));
+      transposeUpBtn.addEventListener("click", () => applyTranspose(1));
+
+      togglePreviewBtn.addEventListener("click", () => {
+        const isHidden = previewSection.classList.toggle("hidden");
+        togglePreviewBtn.textContent = isHidden ? "Show Rendered" : "Hide Rendered";
+        if (!isHidden) updatePreview();
+      });
+
+      themeToggleBtn.addEventListener("click", () => {
+        const isLight = document.body.classList.toggle("light-mode");
+        themeToggleBtn.textContent = isLight ? "☾ Dark" : "☀ Light";
+        try {
+          localStorage.setItem("cs_cp_theme", isLight ? "light" : "dark");
+        } catch (_e) {}
+      });
+
+      copyTwoLineBtn.addEventListener("click", () => copyText(twoLineInput.value, "Two-Line Sheet"));
+      copyChordProBtn.addEventListener("click", () => copyText(chordProInput.value, "ChordPro"));
+
+      downloadTwoLineBtn.addEventListener("click", () => {
+        if (!twoLineInput.value) return showToast("Two-Line Sheet is empty");
+        downloadText(twoLineInput.value, "chordsheet.txt");
+      });
+
+      downloadChordProBtn.addEventListener("click", () => {
+        if (!chordProInput.value) return showToast("ChordPro is empty");
+        downloadText(chordProInput.value, "song.cho");
+      });
+
+      clearBtn.addEventListener("click", () => {
+        twoLineInput.value = "";
+        chordProInput.value = "";
+        transposeOffset = 0;
+        transposeBadge.textContent = "0 st";
+        syncStatus.textContent = "Cleared";
+        updateStats();
+        updatePreview();
+      });
+
+      // =========================================================================
+      // 7. INITIALIZE
+      // =========================================================================
+      try {
+        if (localStorage.getItem("cs_cp_theme") === "light") {
+          document.body.classList.add("light-mode");
+          themeToggleBtn.textContent = "☾ Dark";
+        }
+      } catch (_e) {}
+
+      // Start populated with the tight-spacing "Hallelujah" demo
+      chordProInput.value = SAMPLES.hallelujah;
+      syncFromChordPro();
+    })();
+  </script>
+</body>
+</html>
